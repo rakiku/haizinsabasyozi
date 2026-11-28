@@ -27,12 +27,19 @@
       </main>
     </div>
 
+　　<main class="home-main">
+        <button id="openSearchBtn" class="btn btn-search-nav">🔍 キャラ・武器の所持者を検索</button>
+        <div id="memberList" class="member-list"></div>
+        <button id="addMemberBtn" class="btn btn-primary add-member-btn">＋ メンバーを追加</button>
+      </main>
+    
     <!-- =============== MEMBER VIEW =============== -->
     <div id="memberView" class="hidden">
       <header class="member-header">
         <button id="backBtn" class="btn btn-back">← 一覧へ</button>
         <h2 id="memberViewTitle" class="member-view-title"></h2>
       </header>
+      
 
       <nav class="tab-bar">
         <button class="tab-btn active" id="tabBtnChar">キャラクター</button>
@@ -160,6 +167,49 @@
       </div>
 
     </div><!-- /memberView -->
+    <!-- =============== SEARCH VIEW =============== -->
+    <div id="searchView" class="hidden">
+      <header class="member-header">
+        <button id="searchBackBtn" class="btn btn-back">← 一覧へ</button>
+        <h2 class="member-view-title">キャラ・武器 所持状況検索</h2>
+      </header>
+
+      <div class="search-controls">
+        <div class="search-input-row">
+          <input
+            type="text"
+            id="searchQueryInput"
+            class="search-input"
+            placeholder="キャラ名・武器名を入力（例: オデット）"
+            autocomplete="off"
+          >
+          <button id="searchClearBtn" class="btn btn-back">クリア</button>
+        </div>
+        <div class="filter-grid">
+          <div class="filter-item">
+            <label class="filter-label">対象</label>
+            <select id="searchTypeFilter" class="filter-select">
+              <option value="all">全て</option>
+              <option value="char">キャラクター</option>
+              <option value="weapon">武器</option>
+            </select>
+          </div>
+          <div class="filter-item">
+            <label class="filter-label">並び順</label>
+            <select id="searchSort" class="filter-select">
+              <option value="powerDesc">育成度順 (凸/精錬→Lv)</option>
+              <option value="levelDesc">レベル高い順</option>
+              <option value="nameAsc">メンバー名順</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div id="searchCandidates" class="search-candidates hidden"></div>
+      <div id="searchResults" class="search-results">
+        <p class="empty-text">キャラ名または武器名を入力してください。</p>
+      </div>
+    </div><!-- /searchView -->
   </div><!-- /app -->
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>

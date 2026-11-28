@@ -419,3 +419,132 @@ body {
     padding: 14px;
   }
 }
+/* ==============================
+   Search View
+   ============================== */
+.btn-search-nav {
+  width: 100%;
+  background: #223562;
+  color: #c8dcff;
+  border: 1px solid #4a7acc;
+  border-radius: 8px;
+  padding: 12px 16px;
+  font-size: 15px;
+  font-weight: bold;
+  margin-bottom: 16px;
+}
+.btn-search-nav:hover {
+  background: #2b437a;
+}
+
+.search-controls {
+  background: #111827;
+  padding: 12px;
+  border-bottom: 1px solid #1f2d50;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.search-input-row {
+  display: flex;
+  gap: 8px;
+}
+
+.search-input {
+  flex: 1;
+  background: #1e2a4a;
+  color: #e0ebff;
+  border: 1px solid #3a528a;
+  border-radius: 6px;
+  padding: 8px 12px;
+  font-size: 14px;
+  font-family: inherit;
+}
+.search-input:focus {
+  outline: 1px solid #7eb8f7;
+}
+
+.search-candidates {
+  background: #162038;
+  padding: 10px 12px;
+  border-bottom: 1px solid #1f2d50;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.search-candidates-label {
+  font-size: 12px;
+  color: #9aa8c8;
+  margin-right: 4px;
+}
+.candidate-chip {
+  background: #1e2a4a;
+  color: #c0d8ff;
+  border: 1px solid #3a528a;
+  border-radius: 14px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-family: inherit;
+  cursor: pointer;
+}
+.candidate-chip:hover,
+.candidate-chip.active {
+  background: #4a90d9;
+  color: #fff;
+  border-color: #7eb8f7;
+}
+
+.search-results {
+  padding-bottom: 24px;
+}
+
+.search-group-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px 4px;
+  font-size: 14px;
+  font-weight: bold;
+  color: #c8dcff;
+  border-top: 1px solid #1f2d50;
+}
+.search-group-header:first-child {
+  border-top: none;
+}
+.search-group-count {
+  font-size: 12px;
+  font-weight: normal;
+  color: #7eb8f7;
+}
+
+/* Search result card extensions */
+.search-member-header {
+  background: #263a6b;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: bold;
+  padding: 5px 8px;
+  text-align: center;
+  border-bottom: 1px solid #3b5799;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.search-member-header:hover {
+  background: #334e8f;
+  text-decoration: underline;
+}
+
+.status-box {
+  width: 100%;
+  background: #0f1a30;
+  color: #c0d0f0;
+  border: 1px solid #2d4070;
+  border-radius: 4px;
+  padding: 4px 6px;
+  font-size: 11px;
+  line-height: 1.3;
+}

@@ -888,6 +888,7 @@ async function showHomeView() {
     currentMemberName = null;
     document.getElementById('homeView').classList.remove('hidden');
     document.getElementById('memberView').classList.add('hidden');
+    document.getElementById('searchView').classList.add('hidden'); 
     await renderMemberList();
 }
 
@@ -1393,3 +1394,376 @@ async function init() {
 }
 
 init();
+
+// ================================================
+// GLOBAL SEARCH VIEW
+// ================================================
+
+let searchDebounceTimer = null;
+let selectedExactTarget = null; // { kind: 'char'|'weapon', name: string } | null
+
+function normalizeSearchText(str) {
+    // 小文字化＆ひらがな→カタカナ変換（おでっと → オデット で検索可能にする）
+    return String(str || '')
+        .trim()
+        .toLowerCase()
+        .replace(/[\u3041-\u3096]/g, ch => String.fromCharCode(ch.charCodeAt(0) + 0x60));
+}
+
+function showSearchView() {
+    currentMemberId = null;
+    currentMemberName = null;
+    document.getElementById('homeView').classList.add('hidden');
+    document.getElementById('memberView').classList.add('hidden');
+    document.getElementById('searchView').classList.remove('hidden');
+    document.getElementById('searchQueryInput').focus();
+}
+
+function findMatchingTargets(query, typeFilter) {
+    const norm = normalizeSearchText(query);
+    if (!norm) return [];
+
+    const results = [];
+    if (typeFilter === 'all' || typeFilter === 'char') {
+        characters.forEach(c => {
+            if (normalizeSearchText(c.name).includes(norm)) {
+                results.push({ kind: 'char', name: c.name, item: c });
+            }
+        });
+    }
+    if (typeFilter === 'all' || typeFilter === 'weapon') {
+        allWeaponList.forEach(w => {
+            if (w.rarity < 4) return;
+            if (normalizeSearchText(w.name).includes(norm)) {
+                results.push({ kind: 'weapon', name: w.name, item: w });
+            }
+        });
+    }
+    return results;
+}
+
+async function fetchGlobalOwnership(charNames, weaponNames) {
+    const membersPromise = loadMembers();
+    const charPromise = charNames.length > 0
+        ? supabaseClient
+            .from('member_character_status')
+            .select('member_id, character_name, constellation, level')
+            .eq('owned', true)
+            .in('character_name', charNames)
+        : Promise.resolve({ data: [], error: null });
+
+    const weaponPromise = weaponNames.length > 0
+        ? supabaseClient
+            .from('member_weapon_status')
+            .select('member_id, weapon_name, refinement')
+            .eq('owned', true)
+            .in('weapon_name', weaponNames)
+        : Promise.resolve({ data: [], error: null });
+
+    const [members, charRes, weaponRes] = await Promise.all([
+        membersPromise,
+        charPromise,
+        weaponPromise
+    ]);
+
+    if (charRes.error) throw charRes.error;
+    if (weaponRes.error) throw weaponRes.error;
+
+    const memberMap = new Map(members.map(m => [m.id, m.name]));
+    return {
+        memberMap,
+        charRows: charRes.data || [],
+        weaponRows: weaponRes.data || []
+    };
+}
+
+function createSearchCharCard(memberId, memberName, char, constellation, level) {
+    const rarity = getCharacterDisplayRarity(char);
+    const imgPath = encodeImagePath('character', char.name);
+    const safeLevel = sanitizeCharLevel(level);
+    const constText = constellation === 0 ? '無凸' : `${constellation}凸`;
+
+    const card = document.createElement('div');
+    card.className = 'item-card owned';
+
+    const memberHeader = document.createElement('div');
+    memberHeader.className = 'search-member-header';
+    memberHeader.textContent = memberName;
+    memberHeader.title = `${memberName} の詳細を開く`;
+    memberHeader.addEventListener('click', () => {
+        document.getElementById('searchView').classList.add('hidden');
+        showMemberView(memberId, memberName);
+    });
+
+    const imgWrap = document.createElement('div');
+    imgWrap.className = 'item-image-wrap';
+    const img = document.createElement('img');
+    img.src = imgPath;
+    img.alt = char.name;
+    img.className = 'item-image';
+    img.onerror = () => { img.style.display = 'none'; };
+    const rarityBadge = document.createElement('span');
+    rarityBadge.className = `rarity-badge rarity-${rarity}`;
+    rarityBadge.textContent = `★${rarity}`;
+    const elemBadge = document.createElement('span');
+    elemBadge.className = `element-badge element-${char.element}`;
+    elemBadge.textContent = char.element;
+    imgWrap.append(img, rarityBadge, elemBadge);
+
+    const info = document.createElement('div');
+    info.className = 'item-info';
+    const nameEl = document.createElement('div');
+    nameEl.className = 'item-name';
+    nameEl.textContent = char.name;
+
+    const controls = document.createElement('div');
+    controls.className = 'item-controls';
+
+    const constBox = document.createElement('div');
+    constBox.className = 'status-box';
+    constBox.textContent = constText;
+
+    const levelBox = document.createElement('div');
+    levelBox.className = 'status-box';
+    levelBox.textContent = `Lv.${safeLevel}`;
+
+    controls.append(constBox, levelBox);
+    info.append(nameEl, controls);
+    card.append(memberHeader, imgWrap, info);
+    return card;
+}
+
+function createSearchWeaponCard(memberId, memberName, weapon, refinement) {
+    const imgPath = encodeImagePath('weapon', weapon.name);
+
+    const card = document.createElement('div');
+    card.className = 'item-card owned';
+
+    const memberHeader = document.createElement('div');
+    memberHeader.className = 'search-member-header';
+    memberHeader.textContent = memberName;
+    memberHeader.title = `${memberName} の詳細を開く`;
+    memberHeader.addEventListener('click', () => {
+        document.getElementById('searchView').classList.add('hidden');
+        showMemberView(memberId, memberName);
+    });
+
+    const imgWrap = document.createElement('div');
+    imgWrap.className = 'item-image-wrap';
+    const img = document.createElement('img');
+    img.src = imgPath;
+    img.alt = weapon.name;
+    img.className = 'item-image';
+    img.onerror = () => { img.style.display = 'none'; };
+    const rarityBadge = document.createElement('span');
+    rarityBadge.className = `rarity-badge rarity-${weapon.rarity}`;
+    rarityBadge.textContent = `★${weapon.rarity}`;
+    const typeBadge = document.createElement('span');
+    typeBadge.className = 'weapon-type-badge';
+    typeBadge.textContent = weapon.type;
+    imgWrap.append(img, rarityBadge, typeBadge);
+
+    const info = document.createElement('div');
+    info.className = 'item-info';
+    const nameEl = document.createElement('div');
+    nameEl.className = 'item-name';
+    nameEl.textContent = weapon.name;
+
+    const controls = document.createElement('div');
+    controls.className = 'item-controls';
+
+    const refBox = document.createElement('div');
+    refBox.className = 'status-box';
+    refBox.textContent = `精錬${refinement}`;
+
+    controls.append(refBox);
+    info.append(nameEl, controls);
+    card.append(memberHeader, imgWrap, info);
+    return card;
+}
+
+async function runGlobalSearch() {
+    const query = document.getElementById('searchQueryInput').value;
+    const typeFilter = document.getElementById('searchTypeFilter').value;
+    const sortBy = document.getElementById('searchSort').value;
+    const candBox = document.getElementById('searchCandidates');
+    const resultBox = document.getElementById('searchResults');
+
+    const matches = findMatchingTargets(query, typeFilter);
+
+    if (!query.trim()) {
+        candBox.classList.add('hidden');
+        candBox.innerHTML = '';
+        resultBox.innerHTML = '<p class="empty-text">キャラ名または武器名を入力してください。</p>';
+        return;
+    }
+
+    if (matches.length === 0) {
+        candBox.classList.add('hidden');
+        candBox.innerHTML = '';
+        resultBox.innerHTML = '<p class="empty-text">該当するキャラクター・武器が見つかりません。</p>';
+        return;
+    }
+
+    // 複数一致した場合は候補チップを表示してワンクリックで絞れるようにする
+    if (matches.length > 1) {
+        candBox.classList.remove('hidden');
+        candBox.innerHTML = '<span class="search-candidates-label">候補:</span>';
+        matches.slice(0, 20).forEach(m => {
+            const chip = document.createElement('button');
+            chip.className = 'candidate-chip';
+            if (selectedExactTarget && selectedExactTarget.kind === m.kind && selectedExactTarget.name === m.name) {
+                chip.classList.add('active');
+            }
+            chip.textContent = `${m.kind === 'char' ? 'キャラ' : '武器'}: ${m.name}`;
+            chip.addEventListener('click', () => {
+                if (selectedExactTarget && selectedExactTarget.kind === m.kind && selectedExactTarget.name === m.name) {
+                    selectedExactTarget = null;
+                } else {
+                    selectedExactTarget = { kind: m.kind, name: m.name };
+                }
+                runGlobalSearch();
+            });
+            candBox.appendChild(chip);
+        });
+    } else {
+        candBox.classList.add('hidden');
+        candBox.innerHTML = '';
+    }
+
+    // 候補が選択されていればそれに絞る。未選択かつ6件以上の場合は絞り込みを促す
+    let activeTargets = matches;
+    if (selectedExactTarget) {
+        activeTargets = matches.filter(
+            m => m.kind === selectedExactTarget.kind && m.name === selectedExactTarget.name
+        );
+        if (activeTargets.length === 0) {
+            selectedExactTarget = null;
+            activeTargets = matches;
+        }
+    } else if (matches.length > 5) {
+        resultBox.innerHTML = `<p class="empty-text">${matches.length}件ヒットしました。上の「候補」から選ぶか、もう少し詳しく入力してください。</p>`;
+        return;
+    }
+
+    const charNames = activeTargets.filter(t => t.kind === 'char').map(t => t.name);
+    const weaponNames = activeTargets.filter(t => t.kind === 'weapon').map(t => t.name);
+
+    resultBox.innerHTML = '<p class="loading-text" style="text-align:center;padding:24px;">検索中...</p>';
+    try {
+        const { memberMap, charRows, weaponRows } = await fetchGlobalOwnership(charNames, weaponNames);
+        resultBox.innerHTML = '';
+
+        activeTargets.forEach(target => {
+            const header = document.createElement('div');
+            header.className = 'search-group-header';
+            const titleSpan = document.createElement('span');
+            titleSpan.textContent = `${target.kind === 'char' ? 'キャラクター' : '武器'}：${target.name}`;
+            const countSpan = document.createElement('span');
+            countSpan.className = 'search-group-count';
+
+            const grid = document.createElement('div');
+            grid.className = 'item-grid';
+
+            if (target.kind === 'char') {
+                const owners = charRows
+                    .filter(r => r.character_name === target.name && memberMap.has(r.member_id))
+                    .map(r => ({
+                        memberId: r.member_id,
+                        memberName: memberMap.get(r.member_id),
+                        constellation: r.constellation ?? 0,
+                        level: sanitizeCharLevel(r.level)
+                    }));
+
+                owners.sort((a, b) => {
+                    if (sortBy === 'levelDesc') {
+                        if (b.level !== a.level) return b.level - a.level;
+                        if (b.constellation !== a.constellation) return b.constellation - a.constellation;
+                    } else if (sortBy === 'nameAsc') {
+                        return a.memberName.localeCompare(b.memberName, 'ja');
+                    } else {
+                        if (b.constellation !== a.constellation) return b.constellation - a.constellation;
+                        if (b.level !== a.level) return b.level - a.level;
+                    }
+                    return a.memberName.localeCompare(b.memberName, 'ja');
+                });
+
+                countSpan.textContent = `所持者: ${owners.length}人`;
+                header.append(titleSpan, countSpan);
+                resultBox.appendChild(header);
+
+                if (owners.length === 0) {
+                    const empty = document.createElement('p');
+                    empty.className = 'empty-text';
+                    empty.textContent = '所持しているメンバーはいません。';
+                    resultBox.appendChild(empty);
+                } else {
+                    owners.forEach(o => {
+                        grid.appendChild(createSearchCharCard(o.memberId, o.memberName, target.item, o.constellation, o.level));
+                    });
+                    resultBox.appendChild(grid);
+                }
+            } else {
+                const owners = weaponRows
+                    .filter(r => r.weapon_name === target.name && memberMap.has(r.member_id))
+                    .map(r => ({
+                        memberId: r.member_id,
+                        memberName: memberMap.get(r.member_id),
+                        refinement: r.refinement ?? 1
+                    }));
+
+                owners.sort((a, b) => {
+                    if (sortBy === 'nameAsc') {
+                        return a.memberName.localeCompare(b.memberName, 'ja');
+                    }
+                    if (b.refinement !== a.refinement) return b.refinement - a.refinement;
+                    return a.memberName.localeCompare(b.memberName, 'ja');
+                });
+
+                countSpan.textContent = `所持者: ${owners.length}人`;
+                header.append(titleSpan, countSpan);
+                resultBox.appendChild(header);
+
+                if (owners.length === 0) {
+                    const empty = document.createElement('p');
+                    empty.className = 'empty-text';
+                    empty.textContent = '所持しているメンバーはいません。';
+                    resultBox.appendChild(empty);
+                } else {
+                    owners.forEach(o => {
+                        grid.appendChild(createSearchWeaponCard(o.memberId, o.memberName, target.item, o.refinement));
+                    });
+                    resultBox.appendChild(grid);
+                }
+            }
+        });
+    } catch (err) {
+        resultBox.innerHTML = `<p class="error-text">検索エラー: ${escapeHtml(err.message)}</p>`;
+    }
+}
+
+document.getElementById('openSearchBtn').addEventListener('click', showSearchView);
+document.getElementById('searchBackBtn').addEventListener('click', () => {
+    document.getElementById('searchView').classList.add('hidden');
+    showHomeView();
+});
+
+document.getElementById('searchQueryInput').addEventListener('input', () => {
+    selectedExactTarget = null;
+    clearTimeout(searchDebounceTimer);
+    searchDebounceTimer = setTimeout(runGlobalSearch, 250);
+});
+
+document.getElementById('searchClearBtn').addEventListener('click', () => {
+    document.getElementById('searchQueryInput').value = '';
+    selectedExactTarget = null;
+    runGlobalSearch();
+});
+
+document.getElementById('searchTypeFilter').addEventListener('change', () => {
+    selectedExactTarget = null;
+    runGlobalSearch();
+});
+document.getElementById('searchSort').addEventListener('change', runGlobalSearch);
+
+
